@@ -18,11 +18,42 @@ A simple and effective automatic differentiation (autograd) library for Go, insp
 ## Requirements
 
 - Go 1.21 or higher
+- Docker & Docker Compose (optional, for PostgreSQL integration tests)
+- Make (optional, for convenient commands)
 
 ## Installation
 
 ```bash
 go get github.com/CosmoBean/go-auto-grad
+```
+
+## Quick Commands
+
+This project includes a Makefile for convenient operations:
+
+```bash
+# Run tests
+make test                  # Run unit tests (SQLite only)
+make test-integration     # Run integration tests with PostgreSQL (requires Docker)
+make test-all             # Run all tests
+make test-coverage        # Generate coverage report
+
+# Run examples
+make run-simple           # Run simple autograd example
+make run-neural           # Run neural network training
+make run-database         # Run database integration example
+
+# Docker operations
+make docker-up            # Start PostgreSQL container
+make docker-down          # Stop all containers
+make docker-test          # Run tests in Docker
+make docker-pgadmin       # Start PgAdmin web interface
+
+# Development
+make fmt                  # Format code
+make vet                  # Run go vet
+make lint                 # Run linter
+make clean                # Clean build artifacts
 ```
 
 ## Quick Start
@@ -321,18 +352,67 @@ go run examples/with_database.go
 
 ## Testing
 
-Run the test suite:
+### Unit Tests (SQLite Only)
+
+Run unit tests without external dependencies:
 
 ```bash
-# Test autograd package
-go test ./autograd -v
+# Using Make
+make test
 
-# Test storage package
-go test ./storage -v
-
-# Test all packages
+# Or directly with Go
 go test ./autograd ./storage -v
+
+# With coverage
+make test-coverage
+# Or: go test ./autograd ./storage -coverprofile=coverage.out
+# Then: go tool cover -html=coverage.out
 ```
+
+### Integration Tests (PostgreSQL)
+
+Test with PostgreSQL database using Docker:
+
+```bash
+# Start PostgreSQL container
+make docker-up
+# Or: docker-compose up -d postgres
+
+# Wait a few seconds for PostgreSQL to be ready, then run integration tests
+make test-integration
+
+# Or run PostgreSQL tests directly
+POSTGRES_HOST=localhost \
+POSTGRES_PORT=5432 \
+POSTGRES_USER=autograd \
+POSTGRES_PASSWORD=autograd_secret \
+POSTGRES_DB=autograd_test \
+POSTGRES_SSLMODE=disable \
+go test ./storage -v -run TestPostgres
+
+# Clean up
+make docker-down
+# Or: docker-compose down
+```
+
+### All Tests
+
+Run all tests including integration tests:
+
+```bash
+make test-all
+```
+
+### Test in Docker
+
+Run tests in a Docker container (includes PostgreSQL):
+
+```bash
+make docker-test
+# Or: docker-compose run --rm test
+```
+
+### Test Results
 
 All tests should pass:
 ```
@@ -351,12 +431,16 @@ PASS: TestChainRule
 PASS: TestComplexExpression
 ... and more
 
-Storage Tests:
+Storage Tests (SQLite):
 PASS: TestSQLiteStorage
 PASS: TestModelSerialization
 PASS: TestSaveAndLoadModel
 PASS: TestSaveAndRetrieveMetrics
 ... and more
+
+Storage Tests (PostgreSQL - integration):
+PASS: TestPostgresStorage
+PASS: TestPostgresJSONBFeatures
 ```
 
 ## CI/CD
@@ -373,6 +457,95 @@ This project includes a comprehensive GitHub Actions workflow that:
 - Generates code coverage reports
 
 The CI pipeline runs automatically on pushes and pull requests.
+
+## Docker Support
+
+### Docker Compose
+
+The project includes Docker Compose configuration for easy database setup:
+
+**Services:**
+- `postgres` - PostgreSQL 16 database for model storage
+- `pgadmin` - Web-based database management tool (optional)
+- `test` - Test runner service
+
+**Basic Usage:**
+
+```bash
+# Start PostgreSQL
+docker-compose up -d postgres
+
+# Check service health
+docker-compose ps
+
+# View logs
+docker-compose logs postgres
+
+# Stop services
+docker-compose down
+
+# Remove all data
+docker-compose down -v
+```
+
+**Run Tests with Docker:**
+
+```bash
+# Run tests in container
+docker-compose run --rm test
+
+# Or use Make
+make docker-test
+```
+
+**Start PgAdmin (Database Management):**
+
+```bash
+# Start PgAdmin
+make docker-pgadmin
+# Or: docker-compose --profile tools up -d pgadmin
+
+# Access at http://localhost:5050
+# Email: admin@autograd.com
+# Password: admin
+
+# Add PostgreSQL server in PgAdmin:
+# Host: postgres
+# Port: 5432
+# Database: autograd_test
+# Username: autograd
+# Password: autograd_secret
+```
+
+### Dockerfile
+
+Build and run the application in Docker:
+
+```bash
+# Build image
+docker build -t go-autograd:latest .
+
+# Run examples
+docker run --rm go-autograd:latest ./simple
+docker run --rm go-autograd:latest ./neural_net
+
+# Run tests
+docker build --target test -t go-autograd:test .
+docker run --rm go-autograd:test
+```
+
+### Environment Variables
+
+PostgreSQL connection can be configured via environment variables:
+
+```bash
+POSTGRES_HOST=localhost      # Default: localhost
+POSTGRES_PORT=5432          # Default: 5432
+POSTGRES_USER=autograd      # Default: autograd
+POSTGRES_PASSWORD=secret    # Default: autograd_secret
+POSTGRES_DB=autograd_test   # Default: autograd_test
+POSTGRES_SSLMODE=disable    # Default: disable
+```
 
 ## How It Works
 

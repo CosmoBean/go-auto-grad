@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -335,4 +336,141 @@ func BenchmarkModelDeserialization(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		_ = DeserializeModel(snapshot)
 	}
+}
+
+// Test PostgreSQL storage (integration test)
+func TestPostgresStorage(t *testing.T) {
+	// Get connection string from environment
+	host := os.Getenv("POSTGRES_HOST")
+	if host == "" {
+		host = "localhost"
+	}
+
+	port := os.Getenv("POSTGRES_PORT")
+	if port == "" {
+		port = "5432"
+	}
+
+	user := os.Getenv("POSTGRES_USER")
+	if user == "" {
+		user = "autograd"
+	}
+
+	password := os.Getenv("POSTGRES_PASSWORD")
+	if password == "" {
+		password = "autograd_secret"
+	}
+
+	dbname := os.Getenv("POSTGRES_DB")
+	if dbname == "" {
+		dbname = "autograd_test"
+	}
+
+	sslmode := os.Getenv("POSTGRES_SSLMODE")
+	if sslmode == "" {
+		sslmode = "disable"
+	}
+
+	connStr := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
+		host, port, user, password, dbname, sslmode)
+
+	// Try to connect to PostgreSQL
+	store, err := NewPostgresStorage(connStr)
+	if err != nil {
+		t.Skipf("Skipping PostgreSQL tests: %v (use docker-compose up -d postgres to start)", err)
+		return
+	}
+	defer store.Close()
+
+	// Initialize
+	if err := store.Initialize(); err != nil {
+		t.Fatalf("Failed to initialize storage: %v", err)
+	}
+
+	// Clean up any existing test data
+	_ = store.DeleteModel("model-1")
+	_ = store.DeleteModel("model-to-delete")
+
+	// Run common storage tests
+	testStorageOperations(t, store)
+
+	// Clean up after tests
+	_ = store.DeleteModel("model-1")
+	_ = store.DeleteModel("model-to-delete")
+}
+
+// Test PostgreSQL specific features
+func TestPostgresJSONBFeatures(t *testing.T) {
+	// Get connection string from environment
+	host := os.Getenv("POSTGRES_HOST")
+	if host == "" {
+		t.Skip("Skipping PostgreSQL JSONB tests: POSTGRES_HOST not set")
+	}
+
+	port := os.Getenv("POSTGRES_PORT")
+	if port == "" {
+		port = "5432"
+	}
+
+	connStr := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
+		host, port,
+		getEnvOrDefault("POSTGRES_USER", "autograd"),
+		getEnvOrDefault("POSTGRES_PASSWORD", "autograd_secret"),
+		getEnvOrDefault("POSTGRES_DB", "autograd_test"),
+		getEnvOrDefault("POSTGRES_SSLMODE", "disable"))
+
+	store, err := NewPostgresStorage(connStr)
+	if err != nil {
+		t.Skipf("Skipping PostgreSQL JSONB tests: %v", err)
+		return
+	}
+	defer store.Close()
+
+	if err := store.Initialize(); err != nil {
+		t.Fatalf("Failed to initialize storage: %v", err)
+	}
+
+	// Test saving model with complex tags
+	mlp := autograd.NewMLP(2, []int{3, 1})
+	metadata := &ModelMetadata{
+		ID:          "jsonb-test",
+		Name:        "JSONB Test Model",
+		Description: "Testing PostgreSQL JSONB features",
+		Tags: map[string]string{
+			"version":     "1.0.0",
+			"environment": "test",
+			"framework":   "go-autograd",
+			"author":      "test-user",
+		},
+	}
+
+	snapshot := SerializeModel(mlp, metadata)
+	if err := store.SaveModel(snapshot); err != nil {
+		t.Fatalf("Failed to save model: %v", err)
+	}
+
+	// Load and verify tags
+	loaded, err := store.LoadModel("jsonb-test")
+	if err != nil {
+		t.Fatalf("Failed to load model: %v", err)
+	}
+
+	if len(loaded.Metadata.Tags) != 4 {
+		t.Errorf("Expected 4 tags, got %d", len(loaded.Metadata.Tags))
+	}
+
+	if loaded.Metadata.Tags["version"] != "1.0.0" {
+		t.Errorf("Expected version '1.0.0', got '%s'", loaded.Metadata.Tags["version"])
+	}
+
+	// Clean up
+	_ = store.DeleteModel("jsonb-test")
+}
+
+// Helper function to get environment variable with default
+func getEnvOrDefault(key, defaultValue string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return defaultValue
 }

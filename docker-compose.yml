@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: autograd-postgres
+    environment:
+      POSTGRES_USER: autograd
+      POSTGRES_PASSWORD: autograd_secret
+      POSTGRES_DB: autograd_test
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U autograd"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Optional: PgAdmin for database management
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: autograd-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@autograd.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    profiles:
+      - tools
+
+  # Test runner service
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: autograd-test
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: autograd
+      POSTGRES_PASSWORD: autograd_secret
+      POSTGRES_DB: autograd_test
+      POSTGRES_SSLMODE: disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - .:/app
+    command: ["go", "test", "./autograd", "./storage", "-v"]
+    profiles:
+      - test
+
+volumes:
+  postgres_data:
