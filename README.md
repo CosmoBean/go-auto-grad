@@ -18,12 +18,37 @@ A simple and effective automatic differentiation (autograd) library for Go, insp
 ## Requirements
 
 - Go 1.21 or higher
+- CGO enabled (required for SQLite support)
+- GCC or compatible C compiler (for SQLite)
 - Docker & Docker Compose (optional, for PostgreSQL integration tests)
 - Make (optional, for convenient commands)
+
+### Platform-Specific Requirements
+
+**Linux (Ubuntu/Debian):**
+```bash
+sudo apt-get update
+sudo apt-get install -y gcc sqlite3 libsqlite3-dev
+```
+
+**macOS:**
+```bash
+brew install sqlite3
+```
+
+**Windows:**
+```powershell
+choco install sqlite gcc
+# Or use MSYS2/MinGW-w64 for GCC
+```
 
 ## Installation
 
 ```bash
+# Enable CGO (required for SQLite)
+export CGO_ENABLED=1
+
+# Install the package
 go get github.com/CosmoBean/go-auto-grad
 ```
 
@@ -613,6 +638,55 @@ Potential areas for expansion:
 - Model checkpointing and early stopping
 - Distributed training support
 - Additional database backends (MongoDB, Redis)
+
+## Troubleshooting
+
+### CGO Errors
+
+**Error: `CGO_ENABLED=0 not supported`**
+```bash
+# Solution: Enable CGO
+export CGO_ENABLED=1
+```
+
+**Error: `gcc: command not found`**
+```bash
+# Linux
+sudo apt-get install gcc
+
+# macOS
+xcode-select --install
+
+# Windows
+# Install MinGW-w64 or MSYS2
+```
+
+**Error: `sqlite3.h: No such file or directory`**
+```bash
+# Linux
+sudo apt-get install libsqlite3-dev
+
+# macOS
+brew install sqlite3
+
+# Windows
+choco install sqlite
+```
+
+**Windows: CGO compilation issues**
+- Use MSYS2 or MinGW-w64 for GCC
+- Ensure GCC is in your PATH
+- Run commands from Git Bash or MSYS2 shell
+
+### Test Failures
+
+**PostgreSQL tests failing:**
+- Tests automatically skip if PostgreSQL is not available
+- To run PostgreSQL tests: `make docker-up && make test-integration`
+
+**Race detector warnings:**
+- Use `-race` flag to detect race conditions
+- These are warnings, not necessarily errors
 
 ## Contributing
 
