@@ -10,8 +10,10 @@ A simple and effective automatic differentiation (autograd) library for Go, insp
 - **Activation Functions**: Built-in ReLU, Sigmoid, and Tanh activations
 - **Neural Network Building Blocks**: Neuron, Layer, and MLP (Multi-Layer Perceptron) components
 - **Loss Functions**: MSE and Binary Cross-Entropy loss
-- **Pure Go**: No external dependencies, uses only Go standard library
-- **Well-Tested**: Comprehensive test suite with 20+ tests
+- **Database Integration**: Built-in support for SQLite and PostgreSQL to save/load models and track training metrics
+- **Model Persistence**: Serialize and deserialize models with metadata and training history
+- **CI/CD Ready**: GitHub Actions workflow for automated testing across multiple platforms
+- **Well-Tested**: Comprehensive test suite with 20+ tests covering all functionality
 
 ## Requirements
 
@@ -103,6 +105,79 @@ func main() {
 }
 ```
 
+### Database Integration
+
+Go Autograd includes built-in support for persisting models and tracking training metrics using SQLite or PostgreSQL.
+
+```go
+package main
+
+import (
+    "github.com/CosmoBean/go-auto-grad/autograd"
+    "github.com/CosmoBean/go-auto-grad/storage"
+    "time"
+)
+
+func main() {
+    // Create SQLite storage
+    store, _ := storage.NewSQLiteStorage("models.db")
+    defer store.Close()
+    store.Initialize()
+
+    // Create and train model
+    model := autograd.NewMLP(2, []int{8, 1})
+
+    // Create metadata
+    metadata := &storage.ModelMetadata{
+        ID:          "my-model-v1",
+        Name:        "XOR Classifier",
+        Description: "Neural network for XOR problem",
+        Architecture: "MLP(2 -> 8 -> 1)",
+        Tags: map[string]string{
+            "task": "classification",
+            "version": "1.0",
+        },
+    }
+
+    // During training, save metrics
+    for epoch := 0; epoch < 100; epoch++ {
+        // ... training code ...
+
+        metric := &storage.TrainingMetric{
+            ModelID:   "my-model-v1",
+            Epoch:     epoch,
+            Loss:      loss.Data,
+            Accuracy:  accuracy,
+            Timestamp: time.Now(),
+        }
+        store.SaveMetric(metric)
+    }
+
+    // Save the trained model
+    snapshot := storage.SerializeModel(model, metadata)
+    store.SaveModel(snapshot)
+
+    // Later: Load the model
+    loadedSnapshot, _ := store.LoadModel("my-model-v1")
+    loadedModel := storage.DeserializeModel(loadedSnapshot)
+
+    // Retrieve training history
+    metrics, _ := store.GetMetrics("my-model-v1")
+    for _, m := range metrics {
+        fmt.Printf("Epoch %d: Loss=%.4f, Accuracy=%.2f%%\n",
+            m.Epoch, m.Loss, m.Accuracy*100)
+    }
+}
+```
+
+**PostgreSQL Support:**
+```go
+// Use PostgreSQL instead of SQLite
+store, _ := storage.NewPostgresStorage(
+    "host=localhost port=5432 user=postgres password=secret dbname=autograd sslmode=disable",
+)
+```
+
 ## API Reference
 
 ### Value
@@ -172,6 +247,63 @@ loss := autograd.MSELoss(predictions, targets)
 loss := autograd.BinaryCrossEntropyLoss(predictions, targets)
 ```
 
+### Storage API
+
+**Create Storage:**
+```go
+// SQLite
+store, err := storage.NewSQLiteStorage("models.db")
+
+// PostgreSQL
+store, err := storage.NewPostgresStorage("postgresql://user:pass@host/db")
+```
+
+**Initialize Database:**
+```go
+err := store.Initialize() // Creates tables if they don't exist
+```
+
+**Save Model:**
+```go
+snapshot := storage.SerializeModel(mlp, metadata)
+err := store.SaveModel(snapshot)
+```
+
+**Load Model:**
+```go
+snapshot, err := store.LoadModel("model-id")
+mlp := storage.DeserializeModel(snapshot)
+```
+
+**List Models:**
+```go
+models, err := store.ListModels()
+for _, m := range models {
+    fmt.Printf("%s: %s\n", m.ID, m.Name)
+}
+```
+
+**Save Training Metrics:**
+```go
+metric := &storage.TrainingMetric{
+    ModelID:  "model-id",
+    Epoch:    epoch,
+    Loss:     loss.Data,
+    Accuracy: accuracy,
+}
+err := store.SaveMetric(metric)
+```
+
+**Get Training History:**
+```go
+metrics, err := store.GetMetrics("model-id")
+```
+
+**Delete Model:**
+```go
+err := store.DeleteModel("model-id") // Also deletes associated metrics
+```
+
 ## Examples
 
 Run the included examples:
@@ -182,6 +314,9 @@ go run examples/simple.go
 
 # Train a neural network on XOR problem
 go run examples/neural_net.go
+
+# Train with database integration (model persistence + metrics tracking)
+go run examples/with_database.go
 ```
 
 ## Testing
@@ -189,11 +324,19 @@ go run examples/neural_net.go
 Run the test suite:
 
 ```bash
+# Test autograd package
 go test ./autograd -v
+
+# Test storage package
+go test ./storage -v
+
+# Test all packages
+go test ./autograd ./storage -v
 ```
 
 All tests should pass:
 ```
+Autograd Tests (20+ tests):
 PASS: TestBasicAddition
 PASS: TestBasicMultiplication
 PASS: TestSubtraction
@@ -207,7 +350,29 @@ PASS: TestReLU
 PASS: TestChainRule
 PASS: TestComplexExpression
 ... and more
+
+Storage Tests:
+PASS: TestSQLiteStorage
+PASS: TestModelSerialization
+PASS: TestSaveAndLoadModel
+PASS: TestSaveAndRetrieveMetrics
+... and more
 ```
+
+## CI/CD
+
+This project includes a comprehensive GitHub Actions workflow that:
+
+- Tests on multiple Go versions (1.21, 1.22, 1.23)
+- Tests on multiple platforms (Ubuntu, macOS, Windows)
+- Runs all unit tests with race detection
+- Runs all examples to ensure they work
+- Checks code formatting with `gofmt`
+- Runs `go vet` for static analysis
+- Optional linting with `golangci-lint`
+- Generates code coverage reports
+
+The CI pipeline runs automatically on pushes and pull requests.
 
 ## How It Works
 
@@ -269,10 +434,12 @@ Potential areas for expansion:
 - Tensor support (multi-dimensional arrays)
 - More activation functions (Softmax, LeakyReLU, etc.)
 - Built-in optimizers (Adam, RMSprop, etc.)
-- Batch processing
-- Serialization/deserialization of models
-- More loss functions
+- Batch processing and data loaders
+- More loss functions (Softmax Cross-Entropy, Huber, etc.)
 - Visualization tools for computational graphs
+- Model checkpointing and early stopping
+- Distributed training support
+- Additional database backends (MongoDB, Redis)
 
 ## Contributing
 
