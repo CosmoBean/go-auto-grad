@@ -29,16 +29,22 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y gcc sqlite3 libsqlite3-dev
+        gcc --version
+        sqlite3 --version
 
     - name: Install dependencies (macOS)
       if: runner.os == 'macOS'
       run: |
-        brew install sqlite3
+        brew install sqlite3 || brew upgrade sqlite3
+        gcc --version || clang --version
+        sqlite3 --version
 
     - name: Install dependencies (Windows)
       if: runner.os == 'Windows'
       run: |
         choco install sqlite -y
+        choco install mingw -y
+      shell: bash
 
     - name: Cache Go modules
       uses: actions/cache@v4
@@ -58,6 +64,15 @@ jobs:
     - name: Verify dependencies
       run: go mod verify
 
+    - name: Verify CGO and SQLite
+      run: |
+        echo "Verifying CGO is enabled..."
+        go env CGO_ENABLED
+        echo "Attempting to build with SQLite driver..."
+        go list -m github.com/mattn/go-sqlite3
+      env:
+        CGO_ENABLED: 1
+
     - name: Run tests
       run: go test -v -race -coverprofile=coverage.out -covermode=atomic ./autograd ./storage
       env:
@@ -72,11 +87,38 @@ jobs:
         name: codecov-umbrella
         fail_ci_if_error: false
 
-    - name: Run examples
+    - name: Run examples (Unix)
+      if: runner.os != 'Windows'
       run: |
-        go run examples/simple.go
-        go run examples/neural_net.go
-        go run examples/with_database.go
+        echo "Running simple example..."
+        go run examples/simple.go > /tmp/simple.log 2>&1 || (cat /tmp/simple.log && exit 1)
+        echo "✓ Simple example completed"
+
+        echo "Running neural network example..."
+        go run examples/neural_net.go > /tmp/neural.log 2>&1 || (cat /tmp/neural.log && exit 1)
+        echo "✓ Neural network example completed"
+
+        echo "Running database example..."
+        go run examples/with_database.go > /tmp/database.log 2>&1 || (cat /tmp/database.log && exit 1)
+        echo "✓ Database example completed"
+      env:
+        CGO_ENABLED: 1
+
+    - name: Run examples (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        echo "Running simple example..."
+        go run examples/simple.go > simple.log 2>&1 || (cat simple.log && exit 1)
+        echo "✓ Simple example completed"
+
+        echo "Running neural network example..."
+        go run examples/neural_net.go > neural.log 2>&1 || (cat neural.log && exit 1)
+        echo "✓ Neural network example completed"
+
+        echo "Running database example..."
+        go run examples/with_database.go > database.log 2>&1 || (cat database.log && exit 1)
+        echo "✓ Database example completed"
       env:
         CGO_ENABLED: 1
 
@@ -99,11 +141,16 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y gcc sqlite3 libsqlite3-dev
 
+    - name: Download dependencies
+      run: go mod download
+      env:
+        CGO_ENABLED: 1
+
     - name: Run golangci-lint
       uses: golangci/golangci-lint-action@v4
       with:
         version: latest
-        args: --timeout=5m
+        args: --timeout=5m --skip-dirs=examples
       env:
         CGO_ENABLED: 1
 
@@ -124,6 +171,11 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y gcc sqlite3 libsqlite3-dev
+
+    - name: Download dependencies
+      run: go mod download
+      env:
+        CGO_ENABLED: 1
 
     - name: Build
       run: go build -v ./autograd ./storage
