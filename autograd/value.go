@@ -7,12 +7,12 @@ import (
 
 // Value represents a scalar value in the computational graph with automatic differentiation support
 type Value struct {
-	Data     float64         // The actual value
-	Grad     float64         // Gradient of this value
-	backward func()          // Function to propagate gradients backward
-	prev     []*Value        // Previous values in the computational graph
-	op       string          // Operation that produced this value (for debugging)
-	label    string          // Optional label for visualization
+	Data     float64  // The actual value
+	Grad     float64  // Gradient of this value
+	backward func()   // Function to propagate gradients backward
+	prev     []*Value // Previous values in the computational graph
+	op       string   // Operation that produced this value (for debugging)
+	label    string   // Optional label for visualization
 }
 
 // NewValue creates a new Value with the given data

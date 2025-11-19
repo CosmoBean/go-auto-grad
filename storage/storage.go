@@ -35,14 +35,14 @@ type ModelStorage interface {
 
 // ModelMetadata contains metadata about a saved model
 type ModelMetadata struct {
-	ID          string
-	Name        string
-	Description string
-	Architecture string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID             string
+	Name           string
+	Description    string
+	Architecture   string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 	ParameterCount int
-	Tags        map[string]string
+	Tags           map[string]string
 }
 
 // ModelSnapshot represents a complete model state

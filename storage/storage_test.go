@@ -102,9 +102,9 @@ func testStorageOperations(t *testing.T, store ModelStorage) {
 	t.Run("SaveAndLoadModel", func(t *testing.T) {
 		mlp := autograd.NewMLP(2, []int{3, 1})
 		metadata := &ModelMetadata{
-			ID:          "model-1",
-			Name:        "Test Model 1",
-			Description: "A test model",
+			ID:           "model-1",
+			Name:         "Test Model 1",
+			Description:  "A test model",
 			Architecture: "MLP(2->3->1)",
 			Tags: map[string]string{
 				"type": "mlp",
@@ -268,10 +268,10 @@ func testStorageOperations(t *testing.T, store ModelStorage) {
 
 		// Save a metric for this model
 		metric := &TrainingMetric{
-			ModelID:  "model-to-delete",
-			Epoch:    0,
-			Loss:     0.1,
-			Accuracy: 0.9,
+			ModelID:   "model-to-delete",
+			Epoch:     0,
+			Loss:      0.1,
+			Accuracy:  0.9,
 			Timestamp: time.Now(),
 		}
 		if err := store.SaveMetric(metric); err != nil {
