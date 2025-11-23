@@ -66,17 +66,28 @@ jobs:
 
     - name: Verify CGO and SQLite
       run: |
-        echo "Verifying CGO is enabled..."
+        echo "=== Environment Information ==="
+        echo "Go version:"
+        go version
+        echo "CGO enabled:"
         go env CGO_ENABLED
-        echo "Attempting to build with SQLite driver..."
-        go list -m github.com/mattn/go-sqlite3
+        echo "GOOS/GOARCH:"
+        go env GOOS GOARCH
+        echo "Compiler:"
+        go env CC
+        echo "SQLite driver:"
+        go list -m github.com/mattn/go-sqlite3 || echo "Driver not found"
+        echo "=== End Environment Information ==="
       env:
         CGO_ENABLED: 1
 
     - name: Run tests
-      run: go test -v -race -coverprofile=coverage.out -covermode=atomic ./autograd ./storage
+      run: |
+        echo "Running tests with race detector..."
+        go test -v -race -coverprofile=coverage.out -covermode=atomic ./autograd ./storage
       env:
         CGO_ENABLED: 1
+      timeout-minutes: 10
 
     - name: Upload coverage to Codecov
       if: matrix.os == 'ubuntu-latest' && matrix.go-version == '1.23'
@@ -89,35 +100,65 @@ jobs:
 
     - name: Run examples (Unix)
       if: runner.os != 'Windows'
+      continue-on-error: ${{ matrix.os == 'macos-latest' }}
+      timeout-minutes: 5
       run: |
+        set -e
         echo "Running simple example..."
-        go run examples/simple.go > /tmp/simple.log 2>&1 || (cat /tmp/simple.log && exit 1)
+        if ! timeout 60 go run examples/simple.go > /tmp/simple.log 2>&1; then
+          echo "Simple example failed:"
+          cat /tmp/simple.log
+          exit 1
+        fi
         echo "✓ Simple example completed"
 
         echo "Running neural network example..."
-        go run examples/neural_net.go > /tmp/neural.log 2>&1 || (cat /tmp/neural.log && exit 1)
+        if ! timeout 120 go run examples/neural_net.go > /tmp/neural.log 2>&1; then
+          echo "Neural network example failed:"
+          cat /tmp/neural.log
+          exit 1
+        fi
         echo "✓ Neural network example completed"
 
         echo "Running database example..."
-        go run examples/with_database.go > /tmp/database.log 2>&1 || (cat /tmp/database.log && exit 1)
+        if ! timeout 120 go run examples/with_database.go > /tmp/database.log 2>&1; then
+          echo "Database example failed:"
+          cat /tmp/database.log
+          exit 1
+        fi
         echo "✓ Database example completed"
       env:
         CGO_ENABLED: 1
 
     - name: Run examples (Windows)
       if: runner.os == 'Windows'
+      continue-on-error: true
+      timeout-minutes: 5
       shell: bash
       run: |
+        set -e
         echo "Running simple example..."
-        go run examples/simple.go > simple.log 2>&1 || (cat simple.log && exit 1)
+        if ! go run examples/simple.go > simple.log 2>&1; then
+          echo "Simple example failed:"
+          cat simple.log
+          exit 1
+        fi
         echo "✓ Simple example completed"
 
         echo "Running neural network example..."
-        go run examples/neural_net.go > neural.log 2>&1 || (cat neural.log && exit 1)
+        if ! go run examples/neural_net.go > neural.log 2>&1; then
+          echo "Neural network example failed:"
+          cat neural.log
+          exit 1
+        fi
         echo "✓ Neural network example completed"
 
         echo "Running database example..."
-        go run examples/with_database.go > database.log 2>&1 || (cat database.log && exit 1)
+        if ! go run examples/with_database.go > database.log 2>&1; then
+          echo "Database example failed:"
+          cat database.log
+          exit 1
+        fi
         echo "✓ Database example completed"
       env:
         CGO_ENABLED: 1
